@@ -23,7 +23,7 @@ function ProductCard({ product }: { product: Product }) {
             <View style={styles.discountBadge}><Text style={styles.discountText}>-{product.discountPercent}%</Text></View>
           )}
           {product.images?.[0]?.url ? (
-            <Image source={{ uri: getImageUrl(product.images[0].url) }} style={styles.productImage} />
+            <Image source={{ uri: getImageUrl(product.images[0].url)!. }} style={styles.productImage} />
           ) : (
             <View style={styles.productImagePlaceholder}><Text style={{ fontSize: 28 }}>📦</Text></View>
           )}

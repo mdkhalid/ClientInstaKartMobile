@@ -67,22 +67,22 @@ export default function CheckoutScreen() {
       trackEvent('checkout_complete');
 
       if (paymentMethod === 'COD') {
-        Alert.alert('Order Placed!', `Order ${order.orderNumber} placed successfully. Pay on delivery.`, [
+        Alert.alert('Order Placed!', `Order ${order!.orderNumber} placed successfully. Pay on delivery.`, [
           { text: 'View Orders', onPress: () => router.push('/(tabs)/orders') },
         ]);
       } else {
         // For online payment, get payment intent
         try {
-          const payRes = await paymentApi.create(order.id, paymentMethod);
+          const payRes = await paymentApi.create(order!.id, paymentMethod);
           const payData = payRes.data.data;
           // Show payment info — in production this would open a WebView/checkout
           Alert.alert(
             'Payment Initiated',
-            `Order ${order.orderNumber} created. Complete payment of ₹${order.total} via ${paymentMethod}.\n\nPayment ID: ${payData.paymentId}`,
+            `Order ${order!.orderNumber} created. Complete payment of ₹${order!.total} via ${paymentMethod}.\n\nPayment ID: ${payData.paymentId}`,
             [{ text: 'View Orders', onPress: () => router.push('/(tabs)/orders') }]
           );
         } catch {
-          Alert.alert('Order Created', `Order ${order.orderNumber} created. Complete payment in Orders section.`, [
+          Alert.alert('Order Created', `Order ${order!.orderNumber} created. Complete payment in Orders section.`, [
             { text: 'View Orders', onPress: () => router.push('/(tabs)/orders') },
           ]);
         }

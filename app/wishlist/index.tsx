@@ -24,7 +24,7 @@ export default function WishlistScreen() {
     <TouchableOpacity style={styles.card} onPress={() => router.push(`/product/${item.product.slug}`)}>
       <View style={styles.imageContainer}>
         {item.product.image ? (
-          <Image source={{ uri: getImageUrl(item.product.image) }} style={styles.image} />
+          <Image source={{ uri: getImageUrl(item.product.image)!. }} style={styles.image} />
         ) : (
           <View style={styles.placeholder}><Text style={{ fontSize: 28 }}>📦</Text></View>
         )}

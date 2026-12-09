@@ -5,146 +5,296 @@ import { useCartStore } from '../../src/store/cart';
 import { getImageUrl } from '../../src/api/client';
 import { colors, spacing, borderRadius } from '../../src/theme';
 
-export default function CartScreen() {
-  const { cart, fetch, updateItem, removeItem, isLoading } = useCartStore();
+function CartScreen() {
   const [loading, setLoading] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      fetch();
+      setLoading(true);
+      setLoading(false);
     }, [])
   );
 
-  const handleQuantity = async (productId: string, currentQty: number, delta: number) => {
-    const newQty = currentQty + delta;
-    if (newQty <= 0) {
-      Alert.alert('Remove Item', 'Remove this item from cart?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Remove', style: 'destructive', onPress: () => removeItem(productId) },
-      ]);
-      return;
-    }
-    setLoading(true);
-    try {
-      await updateItem(productId, newQty);
-    } catch { /* silent */ }
-    setLoading(false);
-  };
+  return null;
+}
 
-  const renderItem = ({ item }: any) => (
-    <View style={styles.cartItem}>
-      <View style={styles.itemImageContainer}>
-        {item.product.imageUrl ? (
-          <Image source={{ uri: getImageUrl(item.product.imageUrl) }} style={styles.itemImage} />
-        ) : (
-          <View style={styles.imagePlaceholder}><Text style={{ fontSize: 24 }}>📦</Text></View>
-        )}
-      </View>
-      <View style={styles.itemInfo}>
-        <Text style={styles.itemName} numberOfLines={2}>{item.product.name}</Text>
-        <Text style={styles.itemUnit}>{item.product.unit}</Text>
-        <Text style={styles.itemPrice}>₹{item.price}</Text>
-      </View>
-      <View style={styles.quantityControl}>
-        <TouchableOpacity style={styles.qtyBtn} onPress={() => handleQuantity(item.productId, item.quantity, -1)} disabled={loading}>
-          <Text style={styles.qtyBtnText}>−</Text>
-        </TouchableOpacity>
-        <Text style={styles.qtyText}>{item.quantity}</Text>
-        <TouchableOpacity style={styles.qtyBtn} onPress={() => handleQuantity(item.productId, item.quantity, 1)} disabled={loading}>
-          <Text style={styles.qtyBtnText}>+</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  if (!cart || cart.items.length === 0) {
-    return (
-      <View style={styles.emptyContainer}>
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Cart</Text>
-        </View>
-        <View style={styles.empty}>
-          <Text style={styles.emptyIcon}>🛒</Text>
-          <Text style={styles.emptyTitle}>Your cart is empty</Text>
-          <Text style={styles.emptyText}>Add items to get started</Text>
-          <TouchableOpacity style={styles.shopBtn} onPress={() => router.push('/(tabs)')}>
-            <Text style={styles.shopBtnText}>Start Shopping</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
+function ProductCard({ product }: { product: any }) {
+  const [wished, setWished] = useState(false);
+  const addItem = useCartStore((s) => s.addItem);
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Cart</Text>
-        <Text style={styles.headerCount}>{cart.itemCount} items</Text>
-      </View>
-
-      <FlatList
-        data={cart.items}
-        renderItem={renderItem}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.list}
-        showsVerticalScrollIndicator={false}
-      />
-
-      <View style={styles.footer}>
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Subtotal</Text>
-          <Text style={styles.totalAmount}>₹{cart.subtotal}</Text>
+    <View style={styles.productCard}>
+      <TouchableOpacity onPress={() => router.push(`/product/${product.slug}`)}>
+        <View style={styles.productImageContainer}>
+          {product.discountPercent > 0 && (
+            <View style={styles.discountBadge}><Text style={styles.discountText}>-{product.discountPercent}%</Text></View>
+          )}
+          {product.images?.[0]?.url ? (
+            <Image
+              source={{ uri: product.images[0].url }}
+              style={styles.productImage}
+            />
+          ) : (
+            <View style={styles.productImagePlaceholder}><Text style={{ fontSize: 28 }}>📦</Text></View>
+          )}
+          <TouchableOpacity style={styles.cardWishlist} onPress={() => {
+            wishlistApi.toggle(product.id).then(r => setWished(r.data.data?.inWishlist ?? !wished)).catch(() => {});
+          }}>
+            <Text style={{ fontSize: 16 }}>{wished ? '❤️' : '🤍'}</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity style={styles.checkoutBtn} onPress={() => router.push('/checkout')}>
-          <Text style={styles.checkoutText}>Proceed to Checkout</Text>
+      </TouchableOpacity>
+      <View style={styles.productInfo}>
+        <TouchableOpacity onPress={() => router.push(`/product/${product.slug}`)}>
+          <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
+        </TouchableOpacity>
+        <View style={styles.priceRow}>
+          {product.salePrice ? (
+            <> <Text style={styles.salePrice}>₹{product.salePrice}</Text><Text style={styles.originalPrice}>₹{product.price}</Text></>
+          ) : (
+            <Text style={styles.price}>₹{product.price}</Text>
+          )}
+        </View>
+        <TouchableOpacity style={styles.addSmallBtn} onPress={() => addItem(product.id, 1).catch(() => {})}>
+          <Text style={styles.addSmallText}>+ Add</Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 }
 
+function HomeScreen() {
+  const [trending, setTrending] = useState<any[]>([]);
+  const [featured, setFeatured] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const fetchCart = useCartStore((s) => s.fetch);
+  const cartCount = useCartStore((s) => s.cart?.itemCount ?? 0);
+  const { lat, lng, address, loading: locLoading, requestLocation } = useLocationStore();
+  const { currentStore, availableStores, setStore, notServiceable, loading: storeLoading } = useStoreStore();
+  const [showStores, setShowStores] = useState(false);
+
+  const fetchData = useCallback(async (locLat?: number, locLng?: number) => {
+    const storeId = useStoreStore.getState().currentStore?.id;
+    try {
+      const [trendingRes, featuredRes, catRes] = await Promise.all([
+        productApi.trending(locLat, locLng, storeId),
+        productApi.featured(locLat, locLng, storeId),
+        categoryApi.popular(),
+      ]);
+      setTrending(trendingRes.data.data ?? []);
+      setFeatured(featuredRes.data.data ?? []);
+      setCategories(catRes.data.data ?? []);
+    } catch {}
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      setLoading(true);
+      if (lat !== null && lng !== null) {
+        Promise.all([fetchData(lat, lng), fetchCart()]).finally(() => setLoading(false));
+      } else if (!locLoading) {
+        requestLocation();
+        Promise.all([fetchData(), fetchCart()]).finally(() => setLoading(false));
+      } else {
+        fetchCart();
+        setLoading(false);
+      }
+    }, [lat, lng, locLoading])
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    const ll = lat !== null && lng !== null ? { lat, lng } : null;
+    await Promise.all([fetchData(ll?.lat, ll?.lng), fetchCart()]);
+    setRefreshing(false);
+  };
+
+  if (loading) return (
+    <View style={styles.loadingContainer}>
+      <ActivityIndicator size="large" color={colors.primary} />
+    </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.greeting}>Deliver to</Text>
+            <TouchableOpacity onPress={requestLocation}>
+              <Text style={styles.location} numberOfLines={1}>📍 {address || (locLoading ? 'Getting location...' : 'Set Location')}</Text>
+            </TouchableOpacity>
+            {/* Store Selector */}
+            {currentStore && (
+              <TouchableOpacity style={styles.storeRow} onPress={() => setShowStores(!showStores)}>
+                <Text style={styles.storeName}>🏪 {currentStore.name}</Text>
+                <Text style={{ fontSize: 10, color: colors.textLight }}>▼</Text>
+              </TouchableOpacity>
+            )}
+            {notServiceable && !storeLoading && (
+              <Text style={styles.notServiceable}>⚠️ No store serves your area</Text>
+            )}
+            {storeLoading && <Text style={{ fontSize: 11, color: colors.textLight }}>Finding nearby stores...</Text>}
+          </View>
+          <TouchableOpacity style={styles.cartIconWrap} onPress={() => router.push('/(tabs)/cart')}>
+            <Text style={{ fontSize: 22 }}>🛒</Text>
+            {cartCount > 0 && (
+              <View style={styles.cartCount}><Text style={styles.cartCountText}>{cartCount}</Text></View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.profileIconWrap} onPress={() => router.push('/(tabs)/profile')}>
+            <View style={styles.profileCircle}><Text style={styles.profileInitial}>👤</Text></View>
+          </TouchableOpacity>
+        </View>
+        <View style={styles.searchBar}>
+          <Text style={{ fontSize: 15, color: colors.textLight }}>🔍</Text>
+          <TextInput style={styles.searchInput} placeholder="Search groceries..." placeholderTextColor={colors.textLight}
+            onFocus={() => router.push('/(tabs)/search')} />
+        </View>
+
+        {/* Store Switcher Dropdown */}
+        {showStores && availableStores.length > 1 && (
+          <>
+            <TouchableOpacity style={styles.overlay} onPress={() => setShowStores(false)} />
+            <View style={styles.dropdown}>
+              <Text style={styles.dropdownTitle}>Switch Store</Text>
+              {availableStores.map(s => (
+                <TouchableOpacity key={s.id} style={[styles.dropdownItem, currentStore?.id === s.id && styles.dropdownItemActive]}
+                  onPress={() => { setStore(s); setShowStores(false); }}>
+                  <Text style={[styles.dropdownName, currentStore?.id === s.id && { color: colors.primary, fontWeight: '700' }]}>{s.name}</Text>
+                  <Text style={styles.dropdownCity}>{s.city} • ₹{s.deliveryFee} delivery</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </>
+        )}
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        contentContainerStyle={{ paddingBottom: 100 }}
+      >
+        {/* Hero Banner */}
+        <View style={styles.hero}>
+          <View style={styles.heroContent}>
+            <Text style={styles.heroTag}>WEEKLY DEALS</Text>
+            <Text style={styles.heroTitle}>Fresh & Organic{'\n'}Groceries</Text>
+            <Text style={styles.heroSubtitle}>Up to 30% off on your first order</Text>
+            <TouchableOpacity style={styles.heroButton} onPress={() => router.push('/(tabs)/search')}>
+              <Text style={styles.heroButtonText}>Shop Now →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.heroImageWrap}>
+            <Text style={{ fontSize: 64 }}>🛍️</Text>
+          </View>
+        </View>
+
+        {/* Categories */}
+        {categories.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Shop by Category</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
+                <Text style={styles.seeAll}>See All</Text></TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: spacing.xl }}>
+              {categories.map((cat) => (
+                <TouchableOpacity key={cat.id} style={styles.categoryCard}
+                  onPress={() => router.push(`/(tabs)/search?category=${cat.slug}`)}>
+                  <View style={styles.categoryIconWrap}>
+                    <Text style={{ fontSize: 28 }}>📂</Text>
+                  </View>
+                  <Text style={styles.categoryName} numberOfLines={2}>{cat.name}</Text>
+                  <Text style={styles.categoryCount}>{cat.productsCount || 0} items</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Trending */}
+        {trending.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>🔥 Trending</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
+                <Text style={styles.seeAll}>See All</Text></TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingLeft: spacing.xl }}>
+              {trending.map((p) => <ProductCard key={p.id} product={p} />)}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Featured */}
+        {featured.length > 0 && (
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>✨ Featured</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/search')}>
+                <Text style={styles.seeAll}>See All</Text></TouchableOpacity>
+            </View>
+            <View style={styles.featuredGrid}>
+              {featured.slice(0, 4).map((p) => <ProductCard key={p.id} product={p} />)}
+            </View>
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xl, paddingTop: 60, paddingBottom: spacing.md },
-  headerTitle: { fontSize: 24, fontWeight: '700', color: colors.text },
-  headerCount: { fontSize: 14, color: colors.textSecondary },
-  list: { paddingHorizontal: spacing.xl, paddingBottom: 180 },
-  cartItem: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.white, borderRadius: borderRadius.lg,
-    padding: spacing.md, marginBottom: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2,
-  },
-  itemImageContainer: { width: 64, height: 64, borderRadius: borderRadius.md, overflow: 'hidden', backgroundColor: colors.primaryBg },
-  itemImage: { width: '100%', height: '100%', resizeMode: 'cover' },
-  imagePlaceholder: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  itemInfo: { flex: 1, marginLeft: spacing.md },
-  itemName: { fontSize: 14, fontWeight: '500', color: colors.text },
-  itemUnit: { fontSize: 11, color: colors.textLight, marginTop: 2 },
-  itemPrice: { fontSize: 16, fontWeight: '700', color: colors.text, marginTop: 4 },
-  quantityControl: { flexDirection: 'row', alignItems: 'center', marginLeft: spacing.sm },
-  qtyBtn: {
-    width: 32, height: 32, borderRadius: 16, backgroundColor: colors.primaryBg, justifyContent: 'center', alignItems: 'center',
-  },
-  qtyBtnText: { fontSize: 18, fontWeight: '600', color: colors.primary },
-  qtyText: { fontSize: 16, fontWeight: '600', color: colors.text, marginHorizontal: spacing.md, minWidth: 20, textAlign: 'center' },
-  footer: {
-    padding: spacing.xl, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.borderLight,
-    shadowColor: '#000', shadowOffset: { width: 0, height: -2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 8,
-  },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.lg },
-  totalLabel: { fontSize: 16, fontWeight: '500', color: colors.text },
-  totalAmount: { fontSize: 20, fontWeight: '800', color: colors.primary },
-  checkoutBtn: {
-    backgroundColor: colors.primary, borderRadius: borderRadius.md, paddingVertical: 16, alignItems: 'center',
-    shadowColor: colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 6,
-  },
-  checkoutText: { color: colors.white, fontSize: 16, fontWeight: '700' },
-  emptyContainer: { flex: 1, backgroundColor: colors.background },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyIcon: { fontSize: 64, marginBottom: spacing.lg },
-  emptyTitle: { fontSize: 20, fontWeight: '600', color: colors.text },
-  emptyText: { fontSize: 14, color: colors.textSecondary, marginTop: 4, marginBottom: spacing.xxl },
-  shopBtn: {
-    backgroundColor: colors.primary, paddingHorizontal: spacing.xxxl, paddingVertical: spacing.md, borderRadius: borderRadius.md,
-  },
-  shopBtnText: { color: colors.white, fontSize: 15, fontWeight: '600' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
+  // Header
+  header: { paddingTop: 54, paddingHorizontal: spacing.xl, paddingBottom: spacing.md, backgroundColor: colors.white, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
+  headerTop: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
+  greeting: { fontSize: 11, color: colors.textText, textTransform: 'uppercase', letterSpacing: 1 },
+  location: { fontSize: 15, fontWeight: '600', color: colors.text, marginTop: 2 },
+  cartIconWrap: { padding: spacing.sm, position: 'relative' },
+  cartCount: { position: 'absolute', top: 2, right: 2, backgroundColor: colors.error, borderRadius: 9, width: 16, height: 16, justifyContent: 'center', alignItems: 'center' },
+  cartCountText: { color: colors.white, fontSize: 9, fontWeight: '700' },
+  profileIconWrap: { padding: spacing.sm },
+  profileCircle: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primaryBg, justifyContent: 'center', alignItems: 'center' },
+  profileInitial: { fontSize: 16 },
+  searchBar: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.background, borderRadius: borderRadius.md, paddingHorizontal: spacing.md, gap: spacing.sm },
+  searchInput: { flex: 1, paddingVertical: 10, fontSize: 14, color: colors.text },
+  // Hero
+  hero: { flexDirection: 'row', margin: spacing.xl, padding: spacing.xl, backgroundColor: colors.primary, borderRadius: borderRadius.xl, alignItems: 'center', overflow: 'hidden' },
+  heroContent: { flex: 1 },
+  heroTag: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.7)', letterSpacing: 1, marginBottom: spacing.sm },
+  heroTitle: { fontSize: 22, fontWeight: '800', color: colors.white, lineHeight: 28 },
+  heroSubtitle: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 4, marginBottom: spacing.lg },
+  heroButton: { backgroundColor: colors.white, paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderRadius: borderRadius.md, alignSelf: 'flex-start' },
+  heroButtonText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
+  heroImageWrap: { marginLeft: spacing.lg },
+  // Sections
+  section: { marginBottom: spacing.xl },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md, paddingHorizontal: spacing.xl },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+  seeAll: { fontSize: 13, color: colors.primary, fontWeight: '600' },
+  // Categories
+  categoryCard: { alignItems: 'center', marginRight: spacing.lg, width: 80 },
+  categoryIconWrap: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.white, justifyContent: 'center', alignItems: 'center', marginBottom: spacing.sm, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 3 },
+  categoryName: { fontSize: 11, fontWeight: '600', color: colors.text, textAlign: 'center' },
+  categoryCount: { fontSize: 10, color: colors.textLight, marginTop: 2 },
+  // Product Cards
+  productCard: { width: 152, marginRight: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.lg, overflow: 'hidden', shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 8, elevation: 3 },
+  productImageContainer: { height: 132, backgroundColor: colors.primaryBg, position: 'relative' },
+  productImage: { width: '100%', height: '100%', resizeMode: 'cover' },
+  productImagePlaceholder: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  discountBadge: { position: 'absolute', top: 8, left: 8, backgroundColor: colors.discount, paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4, zIndex: 1 },
+  discountText: { color: colors.white, fontSize: 10, fontWeight: '700' },
+  productInfo: { padding: spacing.sm },
+  productName: { fontSize: 12, fontWeight: '500', color: colors.text, lineHeight: 16 },
+  priceRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  price: { fontSize: 15, fontWeight: '700', color: colors.text },
+  salePrice: { fontSize: 15, fontWeight: '700', color: colors.sale },
+  originalPrice: { fontSize: 11, color: colors.textLight, textDecorationLine: 'line-through', marginLeft: 4 },
+  addSmallBtn: { backgroundColor: colors.primaryBg, borderRadius: 6, paddingVertical: 4, alignItems: 'center', marginTop: spacing.sm, borderWidth: 1, borderColor: colors.primary },
+  addSmallText: { fontSize: 12, fontWeight: '600', color: colors.primary },
+  featuredGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: spacing.xl, gap: spacing.md },
 });

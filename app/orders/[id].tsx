@@ -161,5 +161,4 @@ const styles = StyleSheet.create({
   cancelText: { color: colors.error, fontSize: 14, fontWeight: '600' },
   reorderBtn: { marginHorizontal: spacing.xl, marginTop: spacing.md, paddingVertical: 14, alignItems: 'center', borderRadius: borderRadius.md, backgroundColor: colors.primaryBg, borderWidth: 1, borderColor: colors.primary },
   reorderText: { color: colors.primary, fontSize: 14, fontWeight: '600' },
-  cancelText: { color: colors.error, fontSize: 14, fontWeight: '600' },
 });

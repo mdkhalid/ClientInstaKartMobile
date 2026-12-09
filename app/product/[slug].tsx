@@ -77,7 +77,7 @@ export default function ProductDetailScreen() {
 
       <View style={styles.imageContainer}>
         {product.discountPercent > 0 && <View style={styles.discountBadge}><Text style={styles.discountText}>-{product.discountPercent}%</Text></View>}
-        {product.images?.[0]?.url ? <Image source={{ uri: getImageUrl(product.images[0].url) }} style={styles.productImage} resizeMode="contain" />
+        {product.images?.[0]?.url ? <Image source={{ uri: getImageUrl(product.images[0].url)!. }} style={styles.productImage} resizeMode="contain" />
           : <View style={styles.center}><Text style={{ fontSize: 48 }}>📦</Text></View>}
       </View>
 
